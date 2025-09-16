@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Crop Advisory Dashboard - AgroMind</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js for visualizations -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        
+        .phase-card, .sensor-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .phase-card:hover, .sensor-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .timeline-item:not(:last-child)::after {
+            content: '';
+            position: absolute;
+            left: 1.25rem;
+            top: 2.5rem;
+            height: calc(100% - 1.5rem);
+            width: 2px;
+            background-color: #cbd5e1;
+            z-index: -1;
+        }
+        .accordion-content {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.5s ease-in-out;
+        }
+        .alert-card {
+             transition: background-color 0.5s ease;
+        }
+        
+        @media print {
+            body { font-family: 'Inter', sans-serif; }
+            aside, #advisoryDashboard .flex-wrap > button, #resetButton, #sensor-section, #alerts-section {
+                display: none !important;
+            }
+            main { width: 100%; padding: 0; margin: 0; }
+            .printable-area { box-shadow: none !important; border: 1px solid #e2e8f0; }
+            .grid { grid-template-columns: 1fr !important; }
+            #phaseContainer, #timelineContainer, #chartsContainer { page-break-inside: avoid; }
+            .accordion-content { max-height: fit-content !important; }
+        }
+    </style>
+</head>
+<body class="flex h-screen">
+
+    <!-- Mock Sidebar -->
+    <aside class="w-64 bg-white shadow-lg p-6 hidden md:flex flex-col flex-shrink-0">
+        <div class="flex items-center mb-8">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-green-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+            <h1 class="text-2xl font-bold ml-2 text-gray-800">AgroMind</h1>
+        </div>
+        <nav class="space-y-2">
+            <a href="#" class="flex items-center px-4 py-2 text-gray-700 rounded-lg hover:bg-gray-100"><i data-lucide="layout-dashboard"></i><span class="ml-3">Dashboard</span></a>
+            <a href="#" class="flex items-center px-4 py-2 text-white bg-green-600 rounded-lg shadow"><i data-lucide="leaf"></i><span class="ml-3">Crop Advisory</span></a>
+            <a href="#" class="flex items-center px-4 py-2 text-gray-700 rounded-lg hover:bg-gray-100"><i data-lucide="cloud-sun"></i><span class="ml-3">Weather</span></a>
+            <a href="#" class="flex items-center px-4 py-2 text-gray-700 rounded-lg hover:bg-gray-100"><i data-lucide="shopping-cart"></i><span class="ml-3">Market Prices</span></a>
+            <a href="#" class="flex items-center px-4 py-2 text-gray-700 rounded-lg hover:bg-gray-100"><i data-lucide="settings"></i><span class="ml-3">Settings</span></a>
+        </nav>
+        <div class="mt-auto p-4 bg-green-50 border border-green-200 rounded-lg text-center"><h3 class="font-semibold text-green-800">Need Help?</h3><p class="text-sm text-green-700 mt-1">Contact our agri-experts.</p><button class="mt-3 w-full bg-green-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-green-700">Contact Us</button></div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 overflow-y-auto p-6 md:p-10">
+        <header class="mb-8">
+            <h1 class="text-4xl font-bold text-gray-800">Crop Advisory Module</h1>
+            <p class="text-gray-600 mt-2">Personalized, real-time farm management powered by AI.</p>
+        </header>
+
+        <div id="mainContainer">
+            <!-- Farmer Input Form -->
+            <section id="cropInputForm" class="bg-white p-8 rounded-2xl shadow-md transition-opacity duration-500 ease-in-out">
+                <h2 class="text-2xl font-semibold text-gray-700 mb-6 border-b pb-4">1. Start a New Crop Cycle</h2>
+                <form id="advisoryForm" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div><label for="cropName" class="block text-sm font-medium text-gray-700 mb-1">Crop Name</label><select id="cropName" name="cropName" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"><option value="">Select a Crop</option><option value="Wheat">Wheat</option><option value="Onion">Onion</option><option value="Maize">Maize</option></select></div>
+                    <div><label for="soilType" class="block text-sm font-medium text-gray-700 mb-1">Soil Type</label><select id="soilType" name="soilType" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"><option>Sandy Loam</option><option>Clay</option><option>Silty</option><option>Alluvial</option></select></div>
+                    <div><label for="soilPh" class="block text-sm font-medium text-gray-700 mb-1">Soil pH: <span id="soilPhValue" class="font-bold text-green-600">6.5</span></label><input type="range" id="soilPh" name="soilPh" min="4" max="9" step="0.1" value="6.5" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"></div>
+                    <div><label for="climate" class="block text-sm font-medium text-gray-700 mb-1">Climate</label><select id="climate" name="climate" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"><option>Temperate</option><option>Tropical</option><option>Arid</option></select></div>
+                    <div><label for="location" class="block text-sm font-medium text-gray-700 mb-1">Location / State</label><input type="text" id="location" name="location" placeholder="e.g., Punjab" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500" value="Punjab"></div>
+                    <div class="md:col-span-2 lg:col-span-3 flex justify-end mt-4"><button type="submit" class="flex items-center justify-center bg-green-600 text-white font-semibold py-3 px-8 rounded-lg shadow-md hover:bg-green-700 transition duration-300"><i data-lucide="sparkles" class="mr-2"></i>Generate Advisory</button></div>
+                </form>
+            </section>
+
+            <!-- Real-Time Advisory Dashboard -->
+            <section id="advisoryDashboard" class="hidden transition-opacity duration-500 ease-in-out">
+                <!-- Header -->
+                <div class="flex flex-wrap justify-between items-center mb-6 bg-white p-6 rounded-2xl shadow-md printable-area">
+                    <div>
+                        <h2 class="text-3xl font-bold text-gray-800">Live Plan: <span id="dashboardCropName" class="text-green-600"></span></h2>
+                        <p class="text-gray-500 mt-1">Context: <span id="dashboardInputs" class="font-medium"></span></p>
+                    </div>
+                    <div class="flex items-center gap-2 mt-4 sm:mt-0">
+                        <button id="downloadButton" class="flex items-center bg-blue-500 text-white font-semibold py-2 px-5 rounded-lg hover:bg-blue-600 transition"><i data-lucide="download" class="mr-2 h-4 w-4"></i>Download Report</button>
+                        <button id="resetButton" class="flex items-center bg-gray-200 text-gray-700 font-semibold py-2 px-5 rounded-lg hover:bg-gray-300 transition"><i data-lucide="edit" class="mr-2 h-4 w-4"></i>New Plan</button>
+                    </div>
+                </div>
+
+                <!-- Real-time Sensor Data Section -->
+                <section id="sensor-section" class="mb-8">
+                    <h3 class="text-2xl font-semibold text-gray-700 mb-4">Real-Time Field Status</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <!-- Soil Moisture -->
+                        <div id="moistureCard" class="sensor-card bg-white p-6 rounded-2xl shadow-md border-l-4 border-gray-300">
+                            <div class="flex items-center justify-between"><h4 class="font-semibold text-gray-600">Soil Moisture</h4><i data-lucide="droplets" class="text-blue-500"></i></div>
+                            <p class="text-4xl font-bold text-gray-800 mt-2"><span id="moistureValue">--</span>%</p>
+                            <p id="moistureStatus" class="text-sm text-gray-500 mt-1">Awaiting data...</p>
+                        </div>
+                        <!-- Temperature -->
+                        <div id="temperatureCard" class="sensor-card bg-white p-6 rounded-2xl shadow-md border-l-4 border-gray-300">
+                            <div class="flex items-center justify-between"><h4 class="font-semibold text-gray-600">Temperature</h4><i data-lucide="thermometer" class="text-orange-500"></i></div>
+                            <p class="text-4xl font-bold text-gray-800 mt-2"><span id="temperatureValue">--</span>°C</p>
+                            <p id="temperatureStatus" class="text-sm text-gray-500 mt-1">Awaiting data...</p>
+                        </div>
+                        <!-- Humidity -->
+                        <div id="humidityCard" class="sensor-card bg-white p-6 rounded-2xl shadow-md border-l-4 border-gray-300">
+                            <div class="flex items-center justify-between"><h4 class="font-semibold text-gray-600">Air Humidity</h4><i data-lucide="wind" class="text-teal-500"></i></div>
+                            <p class="text-4xl font-bold text-gray-800 mt-2"><span id="humidityValue">--</span>%</p>
+                            <p id="humidityStatus" class="text-sm text-gray-500 mt-1">Awaiting data...</p>
+                        </div>
+                    </div>
+                </section>
+                
+                 <!-- Dynamic Alerts Section -->
+                <section id="alerts-section" class="mb-8 printable-area">
+                    <h3 class="text-2xl font-semibold text-gray-700 mb-4">Smart Advisory & Alerts</h3>
+                    <div class="space-y-4">
+                        <div id="irrigationAlert" class="alert-card p-4 rounded-lg flex items-start gap-4 bg-gray-100"><i data-lucide="info" class="alert-icon h-6 w-6 text-gray-500 flex-shrink-0 mt-1"></i><div><h5 class="font-semibold text-gray-800">Irrigation</h5><p class="text-gray-600 text-sm">Initializing...</p></div></div>
+                        <div id="fertilizerAlert" class="alert-card p-4 rounded-lg flex items-start gap-4 bg-gray-100"><i data-lucide="info" class="alert-icon h-6 w-6 text-gray-500 flex-shrink-0 mt-1"></i><div><h5 class="font-semibold text-gray-800">Fertilizer</h5><p class="text-gray-600 text-sm">Initializing...</p></div></div>
+                        <div id="diseaseAlert" class="alert-card p-4 rounded-lg flex items-start gap-4 bg-gray-100"><i data-lucide="info" class="alert-icon h-6 w-6 text-gray-500 flex-shrink-0 mt-1"></i><div><h5 class="font-semibold text-gray-800">Disease Prediction</h5><p class="text-gray-600 text-sm">Initializing...</p></div></div>
+                    </div>
+                </section>
+                
+                <!-- Main Grid: Timeline + Phases -->
+                <div class="grid grid-cols-1 lg:grid-cols-4 gap-8">
+                    <!-- Left Side: Timeline & Charts -->
+                    <div id="chartsContainer" class="lg:col-span-1 space-y-8">
+                        <div class="bg-white p-6 rounded-2xl shadow-md printable-area">
+                            <h3 class="text-xl font-semibold text-gray-700 mb-4">Sensor Trends (Live)</h3>
+                            <canvas id="liveSensorChart"></canvas>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-md printable-area">
+                            <h3 class="text-xl font-semibold text-gray-700 mb-4">Crop Lifecycle</h3>
+                            <div id="timelineContainer" class="relative"></div>
+                        </div>
+                    </div>
+
+                    <!-- Right Side: Phase-wise Guidance -->
+                    <div id="phaseContainer" class="lg:col-span-3 space-y-6"></div>
+                </div>
+            </section>
+        </div>
+    </main>
+    
+    <script>
+        // --- INITIALIZATION ---
+        lucide.createIcons();
+        const advisoryData = {
+            Wheat: { icon: 'grain', color: 'yellow', disease_risk: { humidity: 80, temp_min: 15, temp_max: 25, name: "Yellow Rust" }, phases: [ { name: 'Cultivation', icon: 'spade', duration: 'Nov - Dec', details: 'Sow between November and December. Proper seed treatment is crucial.', weekly_plan: [ { week: 1, task: 'Final land preparation and leveling.', water: 'Ensure pre-sowing irrigation for adequate moisture.', fertilizer: 'Apply basal dose of Phosphorus (P) and Potassium (K).' }, { week: 2, task: 'Sowing of certified seeds at recommended depth.', water: 'No irrigation needed.', fertilizer: 'N/A' } ]}, { name: 'Growth & Irrigation', icon: 'droplets', duration: 'Dec - Feb', details: 'Focus on timely irrigation and nutrient management for healthy growth.', weekly_plan: [ { week: '3-4', task: 'Crown Root Initiation (CRI) stage.', water: 'CRITICAL: Apply first light irrigation (21-25 days after sowing).', fertilizer: 'First top dressing of Nitrogen (Urea) after irrigation.' }, { week: '6-7', task: 'Tillering stage. Monitor plant health.', water: 'Apply second irrigation.', fertilizer: 'N/A' }, { week: '9-10', task: 'Jointing stage. Weed management.', water: 'Apply third irrigation.', fertilizer: 'Second top dressing of Nitrogen.' } ]}, { name: 'Pest & Disease Mgmt.', icon: 'bug', duration: 'Jan - Mar', details: 'Regularly monitor for pests and diseases, especially Yellow Rust and Aphids.', weekly_plan: [ { week: '11-12', task: 'Flowering stage. Scout for aphid colonies.', water: 'Apply fourth irrigation.', fertilizer: 'N/A' }, { week: '14-15', task: 'Dough stage. Monitor for rust.', water: 'Apply final irrigation if needed.', fertilizer: 'N/A' } ]}, { name: 'Harvesting & Storage', icon: 'tractor', duration: 'Mar - Apr', details: 'Harvest at the right maturity to minimize losses.', weekly_plan: [ { week: '16-18', task: 'Stop irrigation and allow the crop to mature.', water: 'N/A', fertilizer: 'N/A' }, { week: '19-20', task: 'Harvest when grains are hard (around 20% moisture).', water: 'N/A', fertilizer: 'N/A' } ]} ] },
+            Onion: { icon: 'carrot', color: 'purple', disease_risk: { humidity: 85, temp_min: 20, temp_max: 28, name: "Purple Blotch" }, phases: [ { name: 'Nursery & Cultivation', icon: 'spade', duration: 'Oct - Nov', details: 'Start with a healthy nursery. Transplant seedlings after 40-45 days.', weekly_plan: [ { week: '1-6', task: 'Nursery raising on raised beds.', water: 'Light watering to keep beds moist.', fertilizer: 'Apply FYM to nursery beds.'}, { week: '7-8', task: 'Transplant seedlings to the main field.', water: 'Immediate light irrigation after transplanting.', fertilizer: 'Apply basal NPK dose before transplanting.'} ]}, { name: 'Growth & Irrigation', icon: 'droplets', duration: 'Nov - Jan', details: 'Consistent moisture is key for bulb development.', weekly_plan: [ { week: '9-10', task: 'Weed management and monitoring.', water: 'Irrigate every 8-10 days.', fertilizer: 'First top dressing of Nitrogen (30 days after transplant).'}, { week: '12-13', task: 'Bulb initiation stage.', water: 'Maintain consistent soil moisture.', fertilizer: 'Second top dressing of Nitrogen (45 days after transplant).'} ]}, { name: 'Pest & Disease Mgmt.', icon: 'bug', duration: 'Dec - Feb', details: 'Watch for Thrips and Purple Blotch disease.', weekly_plan: [ { week: '14-16', task: 'Set up blue sticky traps for Thrips.', water: 'Continue irrigation schedule.', fertilizer: 'Consider Sulphur application for bulb quality.'}, { week: '17-18', task: 'Monitor for fungal diseases like Purple Blotch.', water: 'Reduce irrigation frequency as bulbs mature.', fertilizer: 'N/A'} ]}, { name: 'Harvesting & Curing', icon: 'tractor', duration: 'Feb - Mar', details: 'Proper curing is essential for long storage life.', weekly_plan: [ { week: '19-20', task: 'Stop irrigation 15-20 days before harvest.', water: 'N/A', fertilizer: 'N/A'}, { week: '21-22', task: 'Harvest when 75% of tops have fallen over.', water: 'N/A', fertilizer: 'N/A'}, { week: '23-24', task: 'Cure bulbs in a shaded, ventilated area for 10-15 days.', water: 'N/A', fertilizer: 'N/A'} ]} ] },
+            Maize: { icon: 'wind', color: 'amber', disease_risk: { humidity: 80, temp_min: 25, temp_max: 32, name: "Fall Armyworm activity" }, phases: [ { name: 'Sowing & Germination', icon: 'spade', duration: 'Jun - Jul', details: 'Sow with the onset of monsoon for the Kharif season.', weekly_plan: [ { week: 1, task: 'Deep ploughing and field preparation.', water: 'Depends on monsoon onset.', fertilizer: 'Apply basal dose of P, K, and 1/3 of N.'}, { week: 2, task: 'Sow seeds and manage weeds.', water: 'Ensure proper drainage to avoid waterlogging.', fertilizer: 'N/A'} ]}, { name: 'Growth & Irrigation', icon: 'droplets', duration: 'Jul - Sep', details: 'Water is most critical during tasseling and silking.', weekly_plan: [ { week: '4-5', task: 'Knee-high stage. Inter-cultivation and weeding.', water: 'Apply irrigation if there is a dry spell.', fertilizer: 'First split of Nitrogen top dressing.'}, { week: '7-8', task: 'Tasseling and Silking stage. Most critical period.', water: 'CRITICAL: Ensure adequate moisture. Irrigate if no rain.', fertilizer: 'Second split of Nitrogen top dressing.'} ]}, { name: 'Pest & Disease Mgmt.', icon: 'bug', duration: 'Aug - Sep', details: 'Monitor for Fall Armyworm (FAW) and Stem Borer.', weekly_plan: [ { week: '9-11', task: 'Grain filling stage. Monitor for FAW.', water: 'Maintain moisture for proper grain development.', fertilizer: 'N/A'}, { week: '12-13', task: 'Scout for pests and diseases.', water: 'N/A', fertilizer: 'N/A'} ]}, { name: 'Harvesting & Storage', icon: 'tractor', duration: 'Oct - Nov', details: 'Harvest when husks are dry and grains are hard.', weekly_plan: [ { week: '14-16', task: 'Look for the black layer at the grain base.', water: 'N/A', fertilizer: 'N/A'}, { week: '17-18', task: 'Harvest cobs and dry them immediately.', water: 'N/A', fertilizer: 'N/A'} ]} ] }
+        };
+        const phaseColors = { yellow: { bg: 'bg-yellow-50', text: 'text-yellow-800', border: 'border-yellow-200', iconBg: 'bg-yellow-100', iconText: 'text-yellow-600' }, purple: { bg: 'bg-purple-50', text: 'text-purple-800', border: 'border-purple-200', iconBg: 'bg-purple-100', iconText: 'text-purple-600' }, amber: { bg: 'bg-amber-50', text: 'text-amber-800', border: 'border-amber-200', iconBg: 'bg-amber-100', iconText: 'text-amber-600' }, green: { bg: 'bg-green-50', text: 'text-green-800', border: 'border-green-200', iconBg: 'bg-green-100', iconText: 'text-green-600' } };
+        
+        // --- DOM ELEMENTS ---
+        const form = document.getElementById('advisoryForm');
+        const cropInputForm = document.getElementById('cropInputForm');
+        const advisoryDashboard = document.getElementById('advisoryDashboard');
+        const resetButton = document.getElementById('resetButton');
+        const downloadButton = document.getElementById('downloadButton');
+        const soilPhSlider = document.getElementById('soilPh');
+        const soilPhValue = document.getElementById('soilPhValue');
+        const phaseContainer = document.getElementById('phaseContainer');
+
+        // --- REAL-TIME STATE ---
+        let sensorInterval = null;
+        let liveSensorChart;
+        let currentCrop = {};
+
+        // --- CORE FUNCTIONS ---
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const formData = new FormData(form);
+            const cropName = formData.get('cropName');
+            if (cropName) {
+                currentCrop = {
+                    name: cropName,
+                    soilPh: formData.get('soilPh'),
+                    details: advisoryData[cropName]
+                };
+                setupDashboard(formData);
+                startSensorSimulation();
+            } else {
+                alert('Please select a crop to proceed.');
+            }
+        });
+
+        resetButton.addEventListener('click', () => {
+            stopSensorSimulation();
+            advisoryDashboard.classList.add('opacity-0', 'hidden');
+            cropInputForm.classList.remove('hidden', 'opacity-0');
+            form.reset();
+            soilPhValue.textContent = '6.5';
+        });
+
+        downloadButton.addEventListener('click', () => window.print());
+
+        function setupDashboard(formData) {
+            const data = currentCrop.details;
+            const timelineContainer = document.getElementById('timelineContainer');
+            phaseContainer.innerHTML = '';
+            timelineContainer.innerHTML = '';
+            
+            document.getElementById('dashboardCropName').textContent = currentCrop.name;
+            document.getElementById('dashboardInputs').textContent = `${formData.get('soilType')} Soil, pH ${currentCrop.soilPh} in ${formData.get('location')} (${formData.get('climate')})`;
+            const colors = phaseColors[data.color];
+
+            data.phases.forEach((phase, index) => {
+                const timelineItem = document.createElement('div');
+                timelineItem.className = 'timeline-item relative pl-12 pb-8';
+                timelineItem.innerHTML = `<div class="absolute left-0 top-0 flex items-center justify-center h-10 w-10 rounded-full ${colors.iconBg}"><i data-lucide="${phase.icon}" class="h-5 w-5 ${colors.iconText}"></i></div><div class="font-semibold text-gray-700">${phase.name}</div><div class="text-sm text-gray-500">${phase.duration}</div>`;
+                timelineContainer.appendChild(timelineItem);
+                
+                const weeklyPlanHtml = phase.weekly_plan.map(week => `
+                    <li class="py-3 sm:py-4">
+                        <div class="flex items-start space-x-4">
+                            <div class="flex-shrink-0 font-bold text-gray-600">W${week.week}</div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium text-gray-900">${week.task}</p>
+                                <div class="mt-2 text-sm text-gray-500 space-y-1">
+                                    <p class="flex items-center"><i data-lucide="droplets" class="h-4 w-4 mr-2 text-blue-500"></i>${week.water}</p>
+                                    <p class="flex items-center"><i data-lucide="flask-conical" class="h-4 w-4 mr-2 text-green-500"></i>${week.fertilizer}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                `).join('');
+
+                const phaseCard = document.createElement('div');
+                phaseCard.className = `phase-card bg-white border ${colors.border} rounded-2xl printable-area`;
+                phaseCard.innerHTML = `
+                    <div class="p-6">
+                        <div class="flex items-center mb-4">
+                            <div class="flex items-center justify-center h-12 w-12 rounded-full ${colors.iconBg} mr-4">
+                               <i data-lucide="${phase.icon}" class="h-6 w-6 ${colors.iconText}"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold ${colors.text}">Phase ${index + 1}: ${phase.name}</h3>
+                                <p class="font-medium text-gray-500">${phase.duration}</p>
+                            </div>
+                        </div>
+                        <p class="text-gray-600 leading-relaxed mb-4">${phase.details}</p>
+                        <button class="accordion-toggle w-full text-left font-semibold text-gray-700 flex justify-between items-center">
+                            <span>View Weekly Plan</span>
+                            <i data-lucide="chevron-down" class="transition-transform"></i>
+                        </button>
+                    </div>
+                    <div class="accordion-content">
+                        <div class="p-6 border-t ${colors.border}">
+                            <ul class="divide-y divide-gray-200">
+                                ${weeklyPlanHtml}
+                            </ul>
+                        </div>
+                    </div>
+                `;
+                phaseContainer.appendChild(phaseCard);
+            });
+            
+            initializeLiveChart();
+            
+            cropInputForm.classList.add('opacity-0', 'hidden');
+            advisoryDashboard.classList.remove('hidden', 'opacity-0');
+            lucide.createIcons();
+        }
+
+        // --- REAL-TIME SIMULATION & ANALYSIS ---
+        function startSensorSimulation() {
+            if (sensorInterval) clearInterval(sensorInterval);
+            updateRealtimeData();
+            sensorInterval = setInterval(updateRealtimeData, 3000);
+        }
+
+        function stopSensorSimulation() {
+            if (sensorInterval) clearInterval(sensorInterval);
+            sensorInterval = null;
+        }
+
+        function updateRealtimeData() {
+            const moisture = (45 + (Math.random() * 50 - 25)).toFixed(1);
+            const temperature = (28 + (Math.random() * 10 - 5)).toFixed(1);
+            const humidity = (75 + (Math.random() * 20 - 10)).toFixed(1);
+            
+            document.getElementById('moistureValue').textContent = moisture;
+            document.getElementById('temperatureValue').textContent = temperature;
+            document.getElementById('humidityValue').textContent = humidity;
+
+            analyzeAndDisplayAlerts({ moisture, temperature, humidity });
+            addDataToLiveChart({ moisture, temperature, humidity });
+        }
+        
+        function analyzeAndDisplayAlerts(sensors) {
+            const styles = {
+                red: { bg: 'bg-red-100', border: 'border-red-500', text: 'text-red-800', icon: 'siren' },
+                yellow: { bg: 'bg-yellow-100', border: 'border-yellow-500', text: 'text-yellow-800', icon: 'alert-triangle' },
+                green: { bg: 'bg-green-100', border: 'border-green-500', text: 'text-green-800', icon: 'check-circle' }
+            };
+
+            let irriAlert = { msg: "Moisture level is optimal.", style: styles.green };
+            if (sensors.moisture < 30) irriAlert = { msg: "Critical! Soil is too dry. Irrigate within the next 24 hours.", style: styles.red };
+            else if (sensors.moisture < 45) irriAlert = { msg: "Caution: Soil is getting dry. Plan for irrigation soon.", style: styles.yellow };
+            updateAlertUI('irrigationAlert', irriAlert.msg, irriAlert.style);
+            updateCardStatus('moistureCard', irriAlert.style.border, 'moistureStatus', irriAlert.msg);
+            
+            const risk = currentCrop.details.disease_risk;
+            let disAlert = { msg: `Conditions are not favorable for major diseases like ${risk.name}.`, style: styles.green };
+            if (sensors.humidity > risk.humidity && sensors.temperature > risk.temp_min && sensors.temperature < risk.temp_max) {
+                 disAlert = { msg: `High risk of ${risk.name} due to high humidity and favorable temperature. Consider preventive fungicide application.`, style: styles.red };
+            }
+            updateAlertUI('diseaseAlert', disAlert.msg, disAlert.style);
+            updateCardStatus('humidityCard', disAlert.style.border, 'humidityStatus', `Current risk: ${disAlert.style === styles.red ? 'High' : 'Low'}`);
+
+            let fertAlert = { msg: "Nutrient conditions appear stable. Follow the weekly plan.", style: styles.green };
+            if (currentCrop.soilPh < 6.0) fertAlert = { msg: "Soil is acidic (pH < 6.0). Recommend lime application to improve nutrient uptake.", style: styles.yellow };
+            if (sensors.temperature > 35) fertAlert = { msg: "High temperature detected. Reduce Nitrogen usage by 15-20% to avoid crop stress.", style: styles.yellow };
+            updateAlertUI('fertilizerAlert', fertAlert.msg, fertAlert.style);
+            updateCardStatus('temperatureCard', fertAlert.style.border, 'temperatureStatus', `Temp is ${sensors.temperature > 35 ? 'high' : 'normal'}`);
+        }
+
+        function updateAlertUI(elementId, message, style) {
+            const el = document.getElementById(elementId);
+            el.className = `alert-card p-4 rounded-lg flex items-start gap-4 ${style.bg} border-l-4 ${style.border}`;
+            const iconElement = el.querySelector('.alert-icon');
+            if (iconElement) {
+                 iconElement.outerHTML = `<i data-lucide="${style.icon}" class="alert-icon h-6 w-6 ${style.text} flex-shrink-0 mt-1"></i>`;
+            }
+            el.querySelector('p').textContent = message;
+            lucide.createIcons();
+        }
+
+        function updateCardStatus(cardId, borderClass, statusId, statusText) {
+            const card = document.getElementById(cardId);
+            card.className = `sensor-card bg-white p-6 rounded-2xl shadow-md border-l-4 ${borderClass}`;
+            document.getElementById(statusId).textContent = statusText;
+        }
+
+        // --- CHART.JS FUNCTIONS ---
+        function initializeLiveChart() {
+            const ctx = document.getElementById('liveSensorChart').getContext('2d');
+            if(liveSensorChart) liveSensorChart.destroy();
+            
+            liveSensorChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        { label: 'Moisture (%)', data: [], borderColor: 'rgb(59, 130, 246)', tension: 0.1, yAxisID: 'y' },
+                        { label: 'Temp (°C)', data: [], borderColor: 'rgb(249, 115, 22)', tension: 0.1, yAxisID: 'y1' },
+                        { label: 'Humidity (%)', data: [], borderColor: 'rgb(20, 184, 166)', tension: 0.1, yAxisID: 'y' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        x: { type: 'time', time: { unit: 'second', displayFormats: { second: 'HH:mm:ss' } } },
+                        y: { position: 'left', beginAtZero: false, suggestedMin: 20, suggestedMax: 100, title: { display: true, text: 'Percentage (%)' } },
+                        y1: { position: 'right', beginAtZero: false, suggestedMin: 10, suggestedMax: 40, title: { display: true, text: 'Celsius (°C)' }, grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+        }
+        
+        function addDataToLiveChart(sensors) {
+            const now = Date.now();
+            liveSensorChart.data.labels.push(now);
+            liveSensorChart.data.datasets[0].data.push(sensors.moisture);
+            liveSensorChart.data.datasets[1].data.push(sensors.temperature);
+            liveSensorChart.data.datasets[2].data.push(sensors.humidity);
+
+            const maxDataPoints = 20;
+            if(liveSensorChart.data.labels.length > maxDataPoints) {
+                liveSensorChart.data.labels.shift();
+                liveSensorChart.data.datasets.forEach(dataset => dataset.data.shift());
+            }
+            liveSensorChart.update();
+        }
+
+        soilPhSlider.addEventListener('input', (e) => { soilPhValue.textContent = e.target.value; });
+        
+        phaseContainer.addEventListener('click', function(e) {
+            const toggle = e.target.closest('.accordion-toggle');
+            if (toggle) {
+                const content = toggle.parentElement.nextElementSibling;
+                const icon = toggle.querySelector('[data-lucide="chevron-down"]');
+                if (content.style.maxHeight && content.style.maxHeight !== '0px') {
+                    content.style.maxHeight = '0px';
+                    icon.style.transform = 'rotate(0deg)';
+                } else {
+                    content.style.maxHeight = content.scrollHeight + "px";
+                    icon.style.transform = 'rotate(180deg)';
+                }
+            }
+        });
+
+    </script>
+</body>
+</html>
+
